@@ -1,0 +1,605 @@
+<section class="mx-auto flex w-full max-w-5xl flex-col gap-5 pb-24 sm:pb-12">
+  <!-- Üst Takvim Başlığı -->
+  <header
+    class="flex flex-col gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3.5 shadow-[var(--shadow-soft)] sm:flex-row sm:items-center sm:justify-between sm:px-5"
+  >
+    <!-- Sol: Ay/Yıl + Önceki/Sonraki + Göreceli Tarih + Bugüne Dön -->
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      <div class="flex items-center gap-2">
+        <span
+          class="rounded-lg bg-[var(--bg-subtle)] px-2 py-1 text-xs font-semibold tabular-nums tracking-wide text-[var(--text-muted)]"
+        >
+          {{ monthYearNumeric() }}
+        </span>
+        <h1 class="text-lg font-bold tracking-tight text-[var(--text-main)] sm:text-xl">
+          {{ monthName() }}
+        </h1>
+      </div>
+
+      <div
+        class="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 p-0.5"
+      >
+        <button
+          type="button"
+          (click)="navigatePeriod(-1)"
+          [attr.aria-label]="prevNavLabel()"
+          [title]="prevNavLabel()"
+          class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        >
+          <app-icon name="chevron-left" [size]="16" />
+        </button>
+        <button
+          type="button"
+          (click)="navigatePeriod(1)"
+          [attr.aria-label]="nextNavLabel()"
+          [title]="nextNavLabel()"
+          class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--text-main)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        >
+          <app-icon name="chevron-right" [size]="16" />
+        </button>
+      </div>
+
+      <span
+        class="inline-flex items-center rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)]"
+      >
+        {{ relativeDateLabel() }}
+      </span>
+
+      @if (selectedDate() !== todayKey()) {
+        <button
+          type="button"
+          (click)="goToToday()"
+          class="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)] transition-all duration-200 ease-hyper hover:brightness-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        >
+          <app-icon name="rotate-ccw" [size]="12" />
+          Bugüne Dön
+        </button>
+      }
+    </div>
+
+    <!-- Sağ: Ay | Hafta | Gün Segmented Control + Şehir Seçici -->
+    <div class="flex flex-wrap items-center justify-between gap-2.5 sm:justify-end">
+      <div
+        role="group"
+        aria-label="Takvim görünümü"
+        class="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1"
+      >
+        @for (mode of viewModes; track mode.id) {
+          <button
+            type="button"
+            (click)="setViewMode(mode.id)"
+            [attr.aria-pressed]="viewMode() === mode.id"
+            class="rounded-lg px-3 py-1 text-xs font-medium transition-all duration-200 ease-hyper cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            [class]="
+              viewMode() === mode.id
+                ? 'bg-[var(--bg-surface)] text-[var(--text-main)] font-semibold shadow-xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+            "
+          >
+            {{ mode.label }}
+          </button>
+        }
+      </div>
+
+      @if (viewMode() === 'day') {
+        <label
+          class="relative inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] transition-colors hover:border-[var(--border-strong)]"
+        >
+          <app-icon name="map-pin" [size]="14" class="mr-1.5 text-[var(--accent)] pointer-events-none" />
+          <select
+            aria-label="Şehir seçimi"
+            [ngModel]="weatherService.selectedCity().id"
+            (ngModelChange)="weatherService.selectCity($event)"
+            class="appearance-none bg-transparent pr-5 text-xs font-medium text-[var(--text-main)] focus:outline-none cursor-pointer"
+          >
+            @for (city of weatherService.cities; track city.id) {
+              <option [value]="city.id" class="bg-[var(--bg-surface)] text-[var(--text-main)]">
+                {{ city.name }}
+              </option>
+            }
+          </select>
+          <app-icon
+            name="chevron-down"
+            [size]="13"
+            class="pointer-events-none absolute right-2 text-[var(--text-muted)]"
+          />
+        </label>
+      }
+    </div>
+  </header>
+
+  <!-- Aktif Görünüm Alanı -->
+  <div #viewContainer>
+    @switch (viewMode()) {
+      <!-- AY GÖRÜNÜMÜ -->
+      @case ('month') {
+        <div class="flex flex-col gap-5">
+          <div
+            class="flex min-h-[54dvh] flex-col justify-between rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-soft)] sm:min-h-0 sm:p-5"
+          >
+            <!-- Haftanın Günleri -->
+            <div
+              class="grid grid-cols-7 pb-2.5 text-center text-[11px] font-semibold tracking-wider text-[var(--text-muted)]"
+            >
+              @for (dayLabel of weekdayHeaders; track dayLabel) {
+                <span>{{ dayLabel }}</span>
+              }
+            </div>
+
+            <!-- Aylık Hücre Izgarası -->
+            <div class="grid flex-1 grid-cols-7 gap-1.5 sm:gap-2">
+              @for (cell of monthCells(); track cell.dateKey) {
+                @let isSelected = selectedDate() === cell.dateKey;
+                @let hasItems = calendarService.hasItemsOnDate(cell.dateKey);
+                @let countdownCount = calendarService.getCountdownCountOnDate(cell.dateKey);
+
+                <button
+                  type="button"
+                  (click)="selectDate(cell.dateKey)"
+                  [attr.aria-label]="formatLongDate(cell.dateKey)"
+                  [attr.aria-pressed]="isSelected"
+                  class="relative flex min-h-[54px] flex-col items-center justify-center rounded-xl transition-all duration-200 ease-hyper cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:min-h-[62px]"
+                  [class]="
+                    cell.isToday
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold shadow-xs'
+                      : isSelected
+                        ? 'border-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                        : cell.inCurrentMonth
+                          ? 'text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'
+                          : 'text-[var(--text-main)] opacity-35 hover:bg-[var(--bg-subtle)]'
+                  "
+                >
+                  <span class="text-sm tabular-nums sm:text-base">{{ cell.day }}</span>
+
+                  <span class="mt-1 flex h-2 items-center justify-center gap-1" aria-hidden="true">
+                    @if (hasItems) {
+                      <span
+                        class="h-1.5 w-1.5 rounded-full"
+                        [class]="cell.isToday ? 'bg-white/90' : 'bg-[var(--accent)]'"
+                      ></span>
+                    }
+                    @if (countdownCount > 0) {
+                      <span
+                        class="h-1.5 w-1.5 rounded-full"
+                        [class]="cell.isToday ? 'bg-amber-300' : 'bg-[var(--amber)]'"
+                      ></span>
+                    }
+                  </span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <!-- Seçili Günün Ajandası -->
+          <section
+            aria-label="Seçili gün planları"
+            class="flex flex-col gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-soft)] sm:p-5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-base font-bold text-[var(--text-main)] sm:text-lg">
+                  {{ selectedDateLongLabel() }} Planları
+                </h2>
+                <span
+                  class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-1.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]"
+                >
+                  {{ selectedDayItems().length }}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  (click)="openNewForDate(selectedDate())"
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <app-icon name="plus" [size]="14" [strokeWidth]="2.3" />
+                  Ekle
+                </button>
+              </div>
+            </div>
+
+            @if (selectedDayItems().length > 0) {
+              <div class="flex flex-col gap-2.5">
+                @for (item of selectedDayItems(); track item.id) {
+                  <app-calendar-item-row
+                    [item]="item"
+                    [canReorder]="isMovableItem(item)"
+                    [isFirstMovable]="isFirstMovable(item)"
+                    [isLastMovable]="isLastMovable(item)"
+                    (toggle)="onToggleComplete($event)"
+                    (edit)="onEditItem($event)"
+                    (openNote)="onOpenLinkedNote($event)"
+                    (openMilestoneParent)="onOpenMilestoneParent($event)"
+                    (dismissMilestone)="onDismissMilestone($event)"
+                    (move)="onMoveItem(item.id, $event)"
+                    (remove)="onTrashItem($event)"
+                  />
+                }
+              </div>
+            } @else {
+              <div
+                class="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-8 text-center"
+              >
+                <span
+                  class="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
+                >
+                  <app-icon name="calendar" [size]="18" />
+                </span>
+                <p class="text-sm font-medium text-[var(--text-muted)]">
+                  Bu gün için planlanmış görev veya etkinlik yok.
+                </p>
+                <button
+                  type="button"
+                  (click)="openNewForDate(selectedDate())"
+                  class="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  <app-icon name="plus" [size]="13" />
+                  Yeni plan ekle
+                </button>
+              </div>
+            }
+          </section>
+        </div>
+      }
+
+      <!-- HAFTA GÖRÜNÜMÜ (Haftalık Ajanda Kartları) -->
+      @case ('week') {
+        <div class="flex flex-col gap-3">
+          @for (dayKey of weekDates(); track dayKey) {
+            @let isToday = dayKey === todayKey();
+            @let isSelected = dayKey === selectedDate();
+            @let dayItems = calendarService.getItemsForDate(dayKey);
+
+            <article
+              (click)="selectDate(dayKey)"
+              class="flex flex-col gap-3 rounded-2xl border p-3.5 transition-all duration-200 ease-hyper cursor-pointer sm:flex-row sm:items-center sm:gap-5 sm:p-4"
+              [class]="
+                isSelected
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30 shadow-[var(--shadow-soft)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+              "
+            >
+              <!-- Sol Sütun: Gün + Tarih -->
+              <div class="flex shrink-0 items-center gap-2.5 sm:w-28">
+                <span
+                  class="flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold tabular-nums"
+                  [class]="
+                    isToday
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : isSelected
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent)]/30'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-main)]'
+                  "
+                >
+                  {{ getDayNumber(dayKey) }}
+                </span>
+                <div class="flex flex-col">
+                  <span class="text-sm font-semibold text-[var(--text-main)]">
+                    {{ getWeekdayShort(dayKey) }}
+                  </span>
+                  <span class="text-[11px] text-[var(--text-muted)]">
+                    {{ formatShortDate(dayKey) }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- Sağ Sütun: Okunaklı Görev Hapları + Hızlı + Butonu -->
+              <div class="flex min-w-0 flex-1 flex-col gap-2">
+                <div class="flex items-start justify-between gap-2">
+                  @if (dayItems.length > 0) {
+                    <div class="flex min-w-0 flex-1 flex-col gap-2">
+                      @for (item of dayItems; track item.id) {
+                        <div
+                          class="flex items-center gap-2.5 rounded-xl border px-3 py-2 transition-colors"
+                          [class]="
+                            item.isMilestoneReminder
+                              ? 'border-violet-500/35 bg-violet-500/8 hover:border-violet-500/60'
+                              : item.sourceNoteId
+                                ? 'border-[var(--amber)]/35 bg-[var(--amber-soft)]/55 hover:border-[var(--amber)]/65'
+                                : item.completed
+                                  ? 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 opacity-75'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+                          "
+                        >
+                          @if (item.isMilestoneReminder) {
+                            <button
+                              type="button"
+                              (click)="$event.stopPropagation(); onDismissMilestone(item)"
+                              aria-label="Ara hatırlatmayı görüldü yap"
+                              title="Gördüm"
+                              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 hover:bg-violet-500 hover:text-white transition-colors cursor-pointer"
+                            >
+                              <app-icon name="bell" [size]="11" />
+                            </button>
+                          } @else if (item.sourceNoteId) {
+                            <span
+                              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--amber)]/15 text-[var(--amber)]"
+                              aria-hidden="true"
+                            >
+                              <app-icon name="file-text" [size]="12" />
+                            </span>
+                          } @else {
+                            <button
+                              type="button"
+                              (click)="onToggleComplete(item.id, $event)"
+                              [attr.aria-label]="item.completed ? 'Tamamlandı işaretini kaldır' : 'Tamamlandı olarak işaretle'"
+                              [attr.aria-pressed]="item.completed"
+                              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer"
+                              [class]="
+                                item.completed
+                                  ? 'border-[var(--success)] bg-[var(--success)] text-white'
+                                  : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-transparent hover:border-[var(--accent)]'
+                              "
+                            >
+                              <app-icon name="check" [size]="11" [strokeWidth]="2.4" />
+                            </button>
+                          }
+
+                          <button
+                            type="button"
+                            (click)="onWeekItemClick(item, $event)"
+                            class="flex min-w-0 flex-1 items-center justify-between gap-2 text-left cursor-pointer"
+                          >
+                            <span
+                              class="truncate text-sm font-medium"
+                              [class]="
+                                item.completed
+                                  ? 'line-through text-[var(--text-muted)]'
+                                  : 'text-[var(--text-main)]'
+                              "
+                            >
+                              {{ item.title }}
+                            </span>
+
+                            <span class="shrink-0">
+                              @if (item.isMilestoneReminder) {
+                                <span
+                                  class="inline-flex items-center rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-600 dark:text-violet-300"
+                                >
+                                  {{ item.milestoneLabel }}
+                                </span>
+                              } @else if (!item.allDay && item.startTime) {
+                                <span
+                                  class="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-main)]"
+                                >
+                                  {{ item.endTime ? item.startTime + ' – ' + item.endTime : item.startTime }}
+                                </span>
+                              } @else if (item.sourceNoteId) {
+                                <span
+                                  class="inline-flex items-center rounded-lg bg-[var(--amber)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--amber)]"
+                                >
+                                  {{ item.sourceNoteLabel || 'Not Tarihi' }}
+                                </span>
+                              } @else {
+                                <span
+                                  class="inline-flex items-center rounded-lg bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]"
+                                >
+                                  Sıralı
+                                </span>
+                              }
+                            </span>
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <p class="py-1.5 text-xs text-[var(--text-muted)]">
+                      Bu gün için kayıtlı plan yok.
+                    </p>
+                  }
+
+                  <button
+                    type="button"
+                    (click)="openNewForDate(dayKey, $event)"
+                    [attr.aria-label]="formatLongDate(dayKey) + ' için plan ekle'"
+                    title="Plan ekle"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] cursor-pointer"
+                  >
+                    <app-icon name="plus" [size]="15" />
+                  </button>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+
+      <!-- GÜN GÖRÜNÜMÜ (Sinematik Hava Durumu Manzara Kartı + Altında Planlar) -->
+      @case ('day') {
+        @let weather = selectedWeather();
+        <div class="flex flex-col gap-5">
+          <!-- Sinematik Hava Durumu Kartı (Scroll'da 160px'e yumuşakça küçülür) -->
+          <section
+            #scenicCard
+            aria-label="Günlük hava durumu ve tarih özeti"
+            class="scenic-card relative overflow-hidden rounded-3xl shadow-sm select-none"
+            [class.sticky]="!prefersReducedMotion()"
+            [class.top-3]="!prefersReducedMotion()"
+            [class.z-10]="!prefersReducedMotion()"
+            [style.background]="weather.fallbackGradient"
+          >
+            @if (!isPhotoFailed(weather.photoUrl)) {
+              <img
+                [src]="weather.photoUrl"
+                [alt]="weatherService.selectedCity().name + ' ' + weather.label + ' manzarası'"
+                loading="eager"
+                decoding="async"
+                class="absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-hyper"
+                [class.opacity-100]="isPhotoLoaded(weather.photoUrl)"
+                [class.opacity-0]="!isPhotoLoaded(weather.photoUrl)"
+                (load)="onPhotoLoad(weather.photoUrl)"
+                (error)="onPhotoError(weather.photoUrl)"
+              />
+            }
+
+            <!-- Okunabilirlik için koyu atmosferik perde -->
+            <div
+              class="pointer-events-none absolute inset-0 bg-gradient-to-br from-black/55 via-black/25 to-black/70"
+            ></div>
+
+            <div class="relative z-10 flex h-full flex-col justify-between p-5 text-white sm:p-7">
+              <div class="flex items-start justify-between gap-3">
+                <!-- Sol Üst: MM / YYYY, Büyük Editorial Gün Sayısı, Haftanın Günü + Oklar -->
+                <div class="flex flex-col">
+                  <span class="text-xs font-semibold tracking-widest text-white/80 uppercase">
+                    {{ monthYearNumeric() }}
+                  </span>
+
+                  <div
+                    class="font-editorial mt-0.5 text-6xl font-bold leading-none tracking-tight sm:text-7xl"
+                  >
+                    {{ selectedDayNumber() }}
+                  </div>
+
+                  <div class="mt-2 flex items-center gap-2">
+                    <span class="text-base font-semibold text-white/95 sm:text-lg">
+                      {{ selectedWeekdayLong() }}
+                    </span>
+
+                    <div class="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        (click)="navigatePeriod(-1)"
+                        aria-label="Önceki gün"
+                        title="Önceki gün"
+                        class="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-colors hover:bg-white/25 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                      >
+                        <app-icon name="chevron-left" [size]="15" />
+                      </button>
+                      <button
+                        type="button"
+                        (click)="navigatePeriod(1)"
+                        aria-label="Sonraki gün"
+                        title="Sonraki gün"
+                        class="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition-colors hover:bg-white/25 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                      >
+                        <app-icon name="chevron-right" [size]="15" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Sağ Üst: Buzlu Cam Canlı Hava Durumu Kartı (Yağış / Nem / Rüzgar dahil) -->
+                <div
+                  class="flex flex-col rounded-2xl border border-white/20 bg-black/28 px-4 py-2.5 text-white backdrop-blur-md shadow-xs"
+                >
+                  <div class="flex items-center gap-2.5">
+                    <app-icon
+                      [name]="getWeatherIcon(weather.condition)"
+                      [size]="22"
+                      class="text-white"
+                    />
+                    <div class="flex flex-col text-right sm:text-left">
+                      <div class="flex items-baseline gap-1.5">
+                        <span class="text-lg font-bold leading-tight tabular-nums">
+                          {{ displayTemp(weather) }}°C
+                        </span>
+                        <span class="text-xs font-medium text-white/90">
+                          {{ weather.label }}
+                        </span>
+                      </div>
+                      <span class="text-[11px] text-white/80">
+                        {{ weatherService.selectedCity().name }} · {{ weather.tempMin }}° /
+                        {{ weather.tempMax }}°
+                      </span>
+                    </div>
+                  </div>
+
+                  @if (scenicCollapseProgress() <= 0.55) {
+                    <div
+                      class="mt-2 pt-2 border-t border-white/15 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-white/90 tabular-nums"
+                    >
+                      <span>Yağış: %{{ weather.precipProb }}</span>
+                      <span>Nem: %{{ weather.humidity }}</span>
+                      <span>Rüzgar: {{ weather.windSpeed }} km/s</span>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <!-- Alt İnce Bilgi Satırı (Kart küçüldükçe yumuşakça gizlenir) -->
+              <div
+                class="flex items-center justify-between text-xs font-medium text-white/85 transition-opacity duration-150"
+                [style.opacity]="scenicFooterOpacity()"
+                [class.pointer-events-none]="scenicFooterOpacity() < 0.1"
+              >
+                <span>{{ relativeDateLabel() }}</span>
+                <span>{{ selectedDayItems().length }} plan</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Günün Planları ve Bağlı Notlar (Hemen görünür) -->
+          <section
+            aria-label="Günün planları ve bağlı notlar"
+            class="flex flex-col gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-soft)] sm:p-5"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-base font-bold text-[var(--text-main)] sm:text-lg">
+                  {{ selectedDateLongLabel() }} Planları
+                </h2>
+                <span
+                  class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--bg-subtle)] px-1.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]"
+                >
+                  {{ selectedDayItems().length }}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                (click)="openNewForDate(selectedDate())"
+                class="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                <app-icon name="plus" [size]="14" [strokeWidth]="2.3" />
+                Ekle
+              </button>
+            </div>
+
+            @if (selectedDayItems().length > 0) {
+              <div class="flex flex-col gap-2.5">
+                @for (item of selectedDayItems(); track item.id) {
+                  <app-calendar-item-row
+                    [item]="item"
+                    [canReorder]="isMovableItem(item)"
+                    [isFirstMovable]="isFirstMovable(item)"
+                    [isLastMovable]="isLastMovable(item)"
+                    (toggle)="onToggleComplete($event)"
+                    (edit)="onEditItem($event)"
+                    (openNote)="onOpenLinkedNote($event)"
+                    (openMilestoneParent)="onOpenMilestoneParent($event)"
+                    (dismissMilestone)="onDismissMilestone($event)"
+                    (move)="onMoveItem(item.id, $event)"
+                    (remove)="onTrashItem($event)"
+                  />
+                }
+              </div>
+            } @else {
+              <div
+                class="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-8 text-center"
+              >
+                <span
+                  class="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
+                >
+                  <app-icon name="sparkles" [size]="18" />
+                </span>
+                <p class="text-sm font-medium text-[var(--text-muted)]">
+                  Bugün için henüz bir plan eklenmedi.
+                </p>
+                <button
+                  type="button"
+                  (click)="openNewForDate(selectedDate())"
+                  class="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  <app-icon name="plus" [size]="13" />
+                  İlk planı oluştur
+                </button>
+              </div>
+            }
+          </section>
+        </div>
+      }
+    }
+  </div>
+</section>

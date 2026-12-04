@@ -1,0 +1,436 @@
+<section #pageRoot class="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-24 sm:pb-12">
+  <!-- Üst Başlık -->
+  <header
+    data-animate-section
+    class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+  >
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight text-[var(--text-main)] sm:text-3xl">
+        Görevler &amp; Geri Sayım
+      </h1>
+      <p class="text-sm text-[var(--text-muted)]">
+        İleri tarihli sınavlar, randevular ve bir ara yapılacaklar
+      </p>
+    </div>
+
+    <button
+      type="button"
+      (click)="openNewPlan()"
+      class="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-2xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] shadow-[var(--shadow-soft)] transition-all duration-200 ease-hyper hover:bg-[var(--accent-hover)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] cursor-pointer sm:self-auto"
+    >
+      <app-icon name="plus" [size]="16" [strokeWidth]="2.2" />
+      <span>Plan / Geri Sayım Ekle</span>
+    </button>
+  </header>
+
+  <!-- Bölüm 1: Geri Sayımlar & İleri Tarihli Planlar -->
+  <section data-animate-section aria-labelledby="horizon-heading" class="space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span
+          class="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--amber-soft)] text-[var(--amber)]"
+          aria-hidden="true"
+        >
+          <app-icon name="calendar-clock" [size]="15" />
+        </span>
+        <h2
+          id="horizon-heading"
+          class="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+        >
+          Geri Sayımlar &amp; İleri Tarihli Planlar
+        </h2>
+      </div>
+      @if (horizonItems().length > 0) {
+        <span
+          class="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]"
+        >
+          {{ horizonItems().length }}
+        </span>
+      }
+    </div>
+
+    @if (horizonItems().length === 0) {
+      <div
+        class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-10 text-center shadow-[var(--shadow-soft)]"
+      >
+        <div
+          class="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+        >
+          <app-icon name="flag" [size]="20" />
+        </div>
+        <p class="text-sm font-medium text-[var(--text-main)]">
+          Yaklaşan ileri tarihli plan veya geri sayım yok
+        </p>
+        <p class="mt-1 max-w-sm text-xs text-[var(--text-muted)]">
+          Sınav, randevu veya uzun vadeli hedeflerini aşamalı hatırlatmalarla buraya ekleyebilirsin.
+        </p>
+        <button
+          type="button"
+          (click)="openNewPlan()"
+          class="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-main)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+        >
+          <app-icon name="plus" [size]="14" />
+          <span>İlk Geri Sayımı Ekle</span>
+        </button>
+      </div>
+    } @else {
+      <div class="flex flex-col gap-2.5">
+        @for (item of horizonItems(); track item.id) {
+          @let activeMilestones = getActiveMilestones(item);
+          @let timeLabel = getTimeLabel(item);
+          @let daysLeft = getDaysRemaining(item.date);
+
+          <div
+            (click)="onHorizonCardClick(item)"
+            class="group flex items-start justify-between gap-3 rounded-2xl border bg-[var(--bg-surface)] p-3.5 sm:p-4 shadow-[var(--shadow-soft)] transition-all duration-200 ease-hyper cursor-pointer"
+            [class]="
+              item.sourceNoteId
+                ? 'border-[var(--amber)]/35 hover:border-[var(--amber)]/65'
+                : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+            "
+          >
+            <!-- Sol: Renk şeridi + İkon + Başlık, Tarih, Açıklama ve Ara Hatırlatma Çipleri -->
+            <button
+              type="button"
+              (click)="onHorizonCardClick(item); $event.stopPropagation()"
+              class="flex min-w-0 flex-1 items-start gap-3 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] rounded-xl"
+            >
+              <span
+                class="mt-0.5 h-9 w-1 shrink-0 rounded-full"
+                [class]="getColorBarClass(item)"
+                aria-hidden="true"
+              ></span>
+
+              <span
+                class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                [class]="
+                  item.sourceNoteId
+                    ? 'bg-[var(--amber-soft)] text-[var(--amber)]'
+                    : item.type === 'countdown'
+                      ? 'bg-[var(--amber-soft)] text-[var(--amber)]'
+                      : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                "
+                aria-hidden="true"
+              >
+                @if (item.sourceNoteId) {
+                  <app-icon name="file-text" [size]="16" />
+                } @else if (item.type === 'countdown') {
+                  <app-icon name="flag" [size]="16" />
+                } @else {
+                  <app-icon name="calendar-clock" [size]="16" />
+                }
+              </span>
+
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="truncate text-sm sm:text-[15px] font-semibold text-[var(--text-main)]">
+                    {{ item.title }}
+                  </span>
+                  @if (item.sourceNoteId) {
+                    <span
+                      class="inline-flex items-center rounded-lg bg-[var(--amber)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--amber)]"
+                    >
+                      {{ item.sourceNoteLabel || 'Not Tarihi' }}
+                    </span>
+                  }
+                </div>
+
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-muted)]">
+                  <span class="inline-flex items-center gap-1 font-medium text-[var(--text-main)]/80">
+                    <app-icon name="calendar" [size]="12" class="text-[var(--text-muted)]" />
+                    {{ formatDateLong(item.date) }}
+                  </span>
+
+                  @if (timeLabel) {
+                    <span class="inline-flex items-center gap-1 tabular-nums">
+                      <app-icon name="clock" [size]="12" />
+                      {{ timeLabel }}
+                    </span>
+                  }
+                </div>
+
+                @if (item.description) {
+                  <p class="line-clamp-1 text-xs text-[var(--text-muted)]">
+                    {{ item.description }}
+                  </p>
+                }
+
+                @if (activeMilestones.length > 0) {
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    @for (msDays of activeMilestones; track msDays) {
+                      <span
+                        class="inline-flex items-center gap-1 rounded-lg border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-600 dark:text-violet-300"
+                      >
+                        <app-icon name="bell" [size]="10" />
+                        {{ formatMilestoneChip(msDays) }}
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
+            </button>
+
+            <!-- Sağ: Geri Sayım Rozeti + Tamamlama Düğmesi + Çöp Kutusu -->
+            <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <span
+                class="inline-flex items-center rounded-xl px-2.5 py-1 text-xs font-bold tabular-nums tracking-tight"
+                [class]="
+                  daysLeft <= 1
+                    ? 'bg-[var(--danger-soft)] text-[var(--danger)]'
+                    : daysLeft <= 7
+                      ? 'bg-[var(--amber-soft)] text-[var(--amber)]'
+                      : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                "
+              >
+                {{ getCountdownBadgeText(item.date) }}
+              </span>
+
+              @if (!item.sourceNoteId) {
+                <button
+                  type="button"
+                  (click)="onToggleComplete(item.id, $event)"
+                  aria-label="Tamamlandı olarak işaretle"
+                  title="Tamamlandı olarak işaretle"
+                  class="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-transparent transition-all duration-200 ease-hyper hover:border-[var(--success)] hover:text-[var(--success)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <app-icon name="check" [size]="13" [strokeWidth]="2.4" />
+                </button>
+
+                <button
+                  type="button"
+                  (click)="onMoveToTrash(item.id, $event)"
+                  aria-label="Çöp kutusuna taşı"
+                  title="Çöp kutusuna taşı"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  <app-icon name="trash-2" [size]="15" />
+                </button>
+              } @else {
+                <span
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--amber)]"
+                  aria-hidden="true"
+                >
+                  <app-icon name="chevron-right" [size]="16" />
+                </span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- Bölüm 2: Bir Ara Yapılacaklar (Tarihsiz Görevler) -->
+  <section data-animate-section aria-labelledby="unscheduled-heading" class="space-y-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span
+          class="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]"
+          aria-hidden="true"
+        >
+          <app-icon name="list-checks" [size]="15" />
+        </span>
+        <h2
+          id="unscheduled-heading"
+          class="text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+        >
+          Bir Ara Yapılacaklar (Tarihsiz Görevler)
+        </h2>
+      </div>
+      @if (unscheduledTasks().length > 0) {
+        <span
+          class="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--text-muted)]"
+        >
+          {{ unscheduledTasks().length }}
+        </span>
+      }
+    </div>
+
+    <!-- Hızlı Tarihsiz Görev Ekleme Çubuğu -->
+    <form
+      (ngSubmit)="onQuickAddSubmit()"
+      class="flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-[var(--shadow-soft)] focus-within:border-[var(--accent)] transition-colors ease-hyper"
+    >
+      <label for="quick-unscheduled-input" class="sr-only">
+        Tarihsiz bir görev ekle
+      </label>
+      <input
+        id="quick-unscheduled-input"
+        name="quickTaskTitle"
+        type="text"
+        [(ngModel)]="quickTaskTitle"
+        placeholder="Tarihsiz bir görev ekle (ör. Kışlık bot bak)..."
+        autocomplete="off"
+        class="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none"
+      />
+      <button
+        type="submit"
+        [disabled]="!quickTaskTitle.trim()"
+        class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-fg)] transition-all duration-200 ease-hyper hover:bg-[var(--accent-hover)] disabled:opacity-40 disabled:pointer-events-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+      >
+        <app-icon name="plus" [size]="14" [strokeWidth]="2.2" />
+        <span>Ekle</span>
+      </button>
+    </form>
+
+    @if (unscheduledTasks().length === 0) {
+      <div
+        class="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-5 py-7 text-center"
+      >
+        <p class="text-xs sm:text-sm text-[var(--text-muted)]">
+          Tarihsiz bekleyen görev yok. Aklına gelenleri yukarıdan hızlıca not edebilir, zamanı gelince tarih atayabilirsin.
+        </p>
+      </div>
+    } @else {
+      <div class="flex flex-col gap-2">
+        @for (task of unscheduledTasks(); track task.id; let isFirst = $first; let isLast = $last) {
+          <div
+            class="group flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-[var(--shadow-soft)] transition-all duration-200 ease-hyper hover:border-[var(--border-strong)]"
+          >
+            <!-- Tamamlandı Onay Kutusu -->
+            <button
+              type="button"
+              (click)="onToggleComplete(task.id, $event)"
+              aria-label="Tamamlandı olarak işaretle"
+              title="Tamamlandı olarak işaretle"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-transparent transition-all duration-200 ease-hyper hover:border-[var(--success)] hover:text-[var(--success)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <app-icon name="check" [size]="13" [strokeWidth]="2.4" />
+            </button>
+
+            <!-- Başlık & Açıklama (Düzenlemek için tıklanabilir) -->
+            <button
+              type="button"
+              (click)="onEditTask(task)"
+              class="min-w-0 flex-1 text-left cursor-pointer rounded-lg py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <span class="block truncate text-sm font-medium text-[var(--text-main)]">
+                {{ task.title }}
+              </span>
+              @if (task.description) {
+                <span class="mt-0.5 block line-clamp-1 text-xs text-[var(--text-muted)]">
+                  {{ task.description }}
+                </span>
+              }
+            </button>
+
+            <!-- Sağ Aksiyonlar: Sıra Okları, Tarih Ver, Çöp -->
+            <div class="flex shrink-0 items-center gap-1">
+              <div class="flex items-center">
+                <button
+                  type="button"
+                  (click)="onMoveUnscheduled(task.id, 'up', $event)"
+                  [disabled]="isFirst"
+                  aria-label="Yukarı taşı"
+                  title="Yukarı taşı"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)] disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                >
+                  <app-icon name="chevron-up" [size]="15" />
+                </button>
+                <button
+                  type="button"
+                  (click)="onMoveUnscheduled(task.id, 'down', $event)"
+                  [disabled]="isLast"
+                  aria-label="Aşağı taşı"
+                  title="Aşağı taşı"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)] disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
+                >
+                  <app-icon name="chevron-down" [size]="15" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                (click)="onAssignDate(task, $event)"
+                class="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] transition-all duration-150 ease-hyper hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                <app-icon name="calendar" [size]="12" />
+                <span>Tarih Ver</span>
+              </button>
+
+              <button
+                type="button"
+                (click)="onMoveToTrash(task.id, $event)"
+                aria-label="Çöp kutusuna taşı"
+                title="Çöp kutusuna taşı"
+                class="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
+              >
+                <app-icon name="trash-2" [size]="15" />
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- Bölüm 3: Tamamlananlar (Daraltılabilir) -->
+  <section data-animate-section aria-labelledby="completed-heading" class="pt-1">
+    <button
+      id="completed-heading"
+      type="button"
+      (click)="toggleCompletedSection()"
+      [attr.aria-expanded]="showCompleted()"
+      class="inline-flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+    >
+      <app-icon
+        [name]="showCompleted() ? 'chevron-down' : 'chevron-right'"
+        [size]="14"
+      />
+      <span>Tamamlananlar ({{ completedItems().length }})</span>
+    </button>
+
+    @if (showCompleted()) {
+      <div class="mt-2.5 flex flex-col gap-2">
+        @if (completedItems().length === 0) {
+          <p class="px-2.5 py-2 text-xs text-[var(--text-muted)]">
+            Henüz tamamlanan görev veya plan bulunmuyor.
+          </p>
+        } @else {
+          @for (item of completedItems(); track item.id) {
+            <div
+              class="flex items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/55 px-3.5 py-2.5 opacity-80 transition-opacity hover:opacity-100"
+            >
+              <button
+                type="button"
+                (click)="onToggleComplete(item.id, $event)"
+                aria-label="Tamamlandı işaretini kaldır"
+                [attr.aria-pressed]="true"
+                title="Tamamlandı işaretini kaldır"
+                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--success)] bg-[var(--success)] text-white transition-transform hover:scale-105 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                <app-icon name="check" [size]="13" [strokeWidth]="2.4" />
+              </button>
+
+              <button
+                type="button"
+                (click)="onEditTask(item)"
+                class="flex min-w-0 flex-1 items-center justify-between gap-2 text-left cursor-pointer rounded-lg py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                <span class="truncate text-sm font-medium line-through text-[var(--text-muted)]">
+                  {{ item.title }}
+                </span>
+
+                <span
+                  class="shrink-0 rounded-lg bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]"
+                >
+                  {{ item.date ? formatDateShort(item.date) : 'Tarihsiz' }}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                (click)="onMoveToTrash(item.id, $event)"
+                aria-label="Çöp kutusuna taşı"
+                title="Çöp kutusuna taşı"
+                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] cursor-pointer"
+              >
+                <app-icon name="trash-2" [size]="15" />
+              </button>
+            </div>
+          }
+        }
+      </div>
+    }
+  </section>
+</section>

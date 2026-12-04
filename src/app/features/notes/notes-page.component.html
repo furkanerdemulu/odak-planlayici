@@ -1,0 +1,971 @@
+@if (selectedNote(); as note) {
+  <!-- Durum 2: Dikkat Dağıtmayan Otomatik Kayıtlı Düzenleyici -->
+  <section #editorView class="mx-auto max-w-3xl pb-28 sm:pb-24 space-y-4">
+    <!-- Üst Minimal Araç Çubuğu -->
+    <div
+      class="sticky top-14 z-20 -mx-1 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-3 py-2 backdrop-blur-md shadow-[var(--shadow-soft)] sm:px-4"
+    >
+      <div class="flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          (click)="closeEditor()"
+          aria-label="Not listesine dön"
+          class="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm font-medium text-[var(--text-main)] transition-colors hover:bg-[var(--bg-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] cursor-pointer"
+        >
+          <app-icon name="arrow-left" [size]="17" />
+          <span class="hidden sm:inline">Notlar</span>
+        </button>
+
+        <div
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-main)] min-w-0"
+        >
+          <app-icon name="folder" [size]="13" class="text-[var(--text-muted)]" />
+          <label for="note-folder-select" class="sr-only">Klasör seç</label>
+          <select
+            id="note-folder-select"
+            [ngModel]="note.folder"
+            (ngModelChange)="onFolderChange(note.id, $event)"
+            class="bg-transparent text-xs font-medium text-[var(--text-main)] focus:outline-none cursor-pointer max-w-[125px] truncate"
+          >
+            @for (folder of notesService.folders(); track folder) {
+              <option [value]="folder">{{ folder }}</option>
+            }
+          </select>
+        </div>
+
+        <span
+          class="hidden md:inline-flex items-center gap-1 text-xs text-[var(--text-muted)] pl-1"
+          aria-live="polite"
+        >
+          <app-icon name="check" [size]="13" class="text-[var(--success)]" />
+          <span>Otomatik kaydedildi</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <!-- Renk Etiketi Seçici -->
+        <div
+          class="flex items-center gap-1.5 rounded-xl bg-[var(--bg-subtle)] px-2 py-1.5"
+          role="group"
+          aria-label="Renk etiketi"
+        >
+          @for (opt of accentOptions; track opt.tag) {
+            <button
+              type="button"
+              (click)="onAccentChange(note.id, opt.tag)"
+              [attr.aria-label]="opt.label + ' renk etiketi'"
+              [attr.aria-pressed]="(note.accentTag ?? 'slate') === opt.tag"
+              [title]="opt.label"
+              class="h-3.5 w-3.5 rounded-full transition-transform duration-150 ease-hyper hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] cursor-pointer"
+              [ngClass]="[
+                opt.dotClass,
+                (note.accentTag ?? 'slate') === opt.tag
+                  ? 'ring-2 ring-[var(--text-main)] ring-offset-2 ring-offset-[var(--bg-subtle)] scale-110'
+                  : 'opacity-70 hover:opacity-100'
+              ]"
+            ></button>
+          }
+        </div>
+
+        <!-- Sabitleme Düğmesi -->
+        <button
+          type="button"
+          (click)="togglePin(note.id)"
+          [attr.aria-pressed]="note.pinned"
+          [attr.aria-label]="note.pinned ? 'Sabitlemeyi kaldır' : 'Üste sabitle'"
+          [title]="note.pinned ? 'Sabitlemeyi kaldır' : 'Üste sabitle'"
+          class="inline-flex items-center justify-center rounded-xl p-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          [ngClass]="
+            note.pinned
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)]'
+          "
+        >
+          <app-icon name="pin" [size]="16" />
+        </button>
+
+        <!-- Arşivle / Arşivden Çıkar Düğmesi -->
+        <button
+          type="button"
+          (click)="toggleArchive(note.id)"
+          [attr.aria-pressed]="note.archived"
+          [attr.aria-label]="note.archived ? 'Arşivden çıkar' : 'Arşivle'"
+          [title]="note.archived ? 'Arşivden çıkar' : 'Arşivle'"
+          class="inline-flex items-center justify-center rounded-xl p-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          [ngClass]="
+            note.archived
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)]'
+          "
+        >
+          <app-icon [name]="note.archived ? 'archive-restore' : 'archive'" [size]="16" />
+        </button>
+
+        <!-- Çöp Kutusuna Taşı (Satır İçi Onay) -->
+        @if (!confirmingTrash()) {
+          <button
+            type="button"
+            (click)="confirmingTrash.set(true)"
+            aria-label="Notu çöp kutusuna taşı"
+            title="Çöp kutusuna taşı"
+            class="inline-flex items-center justify-center rounded-xl p-2 text-[var(--text-muted)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:outline-2 focus-visible:outline-[var(--danger)] cursor-pointer"
+          >
+            <app-icon name="trash-2" [size]="16" />
+          </button>
+        } @else {
+          <div
+            class="inline-flex items-center gap-1.5 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-2.5 py-1 text-xs"
+          >
+            <span class="font-medium text-[var(--danger)]">Çöpe at?</span>
+            <button
+              type="button"
+              (click)="confirmingTrash.set(false)"
+              class="rounded-lg bg-[var(--bg-surface)] px-2 py-0.5 font-medium text-[var(--text-main)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              İptal
+            </button>
+            <button
+              type="button"
+              (click)="trashNote(note.id)"
+              class="rounded-lg bg-[var(--danger)] px-2 py-0.5 font-medium text-white transition-opacity hover:opacity-90 cursor-pointer"
+            >
+              Sil
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Odaklanmış Editör Kağıdı -->
+    <article
+      class="rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 sm:p-8 shadow-[var(--shadow-soft)] space-y-5"
+    >
+      <header class="space-y-2.5">
+        <label for="note-title-input" class="sr-only">Not başlığı</label>
+        <input
+          #titleInput
+          id="note-title-input"
+          type="text"
+          [ngModel]="note.title"
+          (ngModelChange)="onTitleChange(note.id, $event)"
+          placeholder="Başlık"
+          autocomplete="off"
+          class="editor-title-input w-full bg-transparent border-0 p-0 text-2xl sm:text-[28px] font-semibold tracking-tight text-[var(--text-main)] focus:outline-none"
+        />
+
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
+          <span
+            class="h-2 w-2 rounded-full"
+            [ngClass]="getAccentDotClass(note.accentTag)"
+            aria-hidden="true"
+          ></span>
+          <span>{{ formatRelativeUpdatedAt(note.updatedAt) }}</span>
+          <span aria-hidden="true">·</span>
+          <span>{{ charCount(note) }} karakter</span>
+          <span aria-hidden="true">·</span>
+          <span>{{ note.images.length }} fotoğraf</span>
+          @if (note.pinned) {
+            <span aria-hidden="true">·</span>
+            <span class="text-[var(--accent)] font-medium">Sabitlendi</span>
+          }
+          @if (note.archived) {
+            <span aria-hidden="true">·</span>
+            <span class="font-medium text-[var(--text-main)]">Arşivde</span>
+          }
+          <span class="md:hidden inline-flex items-center gap-1 text-[var(--success)]">
+            <span aria-hidden="true">·</span>
+            <span>Otomatik kaydedildi</span>
+          </span>
+        </div>
+
+        @if (note.linkedDate) {
+          <div class="pt-0.5">
+            <div
+              class="inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium"
+            >
+              <app-icon name="calendar-clock" [size]="14" />
+              <span>
+                Takvime bağlı: {{ formatShortDayMonth(note.linkedDate) }}
+                @if (note.linkedLabel) {
+                  · {{ note.linkedLabel }}
+                }
+              </span>
+              <button
+                type="button"
+                (click)="unlinkDate(note.id)"
+                aria-label="Takvim bağlantısını kaldır"
+                class="inline-flex items-center justify-center w-5 h-5 rounded-full hover:bg-[var(--accent)]/15 transition-colors cursor-pointer"
+              >
+                <app-icon name="x" [size]="13" />
+              </button>
+            </div>
+          </div>
+        }
+      </header>
+
+      <!-- Sıkıştırılmış Fotoğraf Galerisi -->
+      @if (isCompressing() || note.images.length > 0) {
+        <div class="space-y-2.5">
+          @if (isCompressing()) {
+            <div
+              class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-muted)]"
+            >
+              <span class="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse"></span>
+              <span>Sıkıştırılıyor...</span>
+            </div>
+          }
+
+          @if (note.images.length > 0) {
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              @for (img of note.images; track img.id; let idx = $index) {
+                <div
+                  class="relative group rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] aspect-[4/3]"
+                >
+                  <button
+                    type="button"
+                    (click)="openLightbox(idx)"
+                    aria-label="Fotoğrafı tam ekran görüntüle"
+                    class="block w-full h-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)] cursor-pointer"
+                  >
+                    <img
+                      [src]="img.dataUrl"
+                      [alt]="img.caption || 'Ders notu veya tahta fotoğrafı'"
+                      class="w-full h-full object-cover transition-transform duration-300 ease-hyper group-hover:scale-[1.02]"
+                    />
+                  </button>
+
+                  <span
+                    class="pointer-events-none absolute left-2 bottom-2 px-2 py-0.5 rounded-full bg-black/60 text-white text-[10px] font-medium"
+                  >
+                    {{ formatSizeKb(img.sizeBytes) }}
+                  </span>
+
+                  <button
+                    type="button"
+                    (click)="removeImage(note.id, img.id, $event)"
+                    aria-label="Fotoğrafı sil"
+                    class="absolute top-2 right-2 inline-flex items-center justify-center w-7 h-7 rounded-full bg-black/60 text-white hover:bg-[var(--danger)] transition-all opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  >
+                    <app-icon name="x" [size]="14" />
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Not Gövdesi -->
+      <div class="growable-textarea" [attr.data-replicated-value]="note.content">
+        <label for="note-body-textarea" class="sr-only">Not içeriği</label>
+        <textarea
+          id="note-body-textarea"
+          [ngModel]="note.content"
+          (ngModelChange)="onContentChange(note.id, $event)"
+          placeholder="Notlarınızı, tahta açıklamalarını veya program detaylarını yazın..."
+          class="editor-body-textarea bg-transparent border-0 p-0 text-[15px] leading-relaxed text-[var(--text-main)] focus:outline-none sm:text-base"
+        ></textarea>
+      </div>
+
+      <!-- Etkileşimli Kontrol Listesi -->
+      @if (note.checklist.length > 0) {
+        <div class="pt-4 border-t border-[var(--border-subtle)] space-y-2">
+          <div class="flex items-center justify-between text-xs font-medium text-[var(--text-muted)] mb-1">
+            <span class="inline-flex items-center gap-1.5 uppercase tracking-wider">
+              <app-icon name="list-checks" [size]="14" />
+              <span>Kontrol Listesi</span>
+            </span>
+            <span class="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px]">
+              {{ completedCount(note) }}/{{ note.checklist.length }}
+            </span>
+          </div>
+
+          <ul class="space-y-1.5">
+            @for (item of note.checklist; track item.id; let idx = $index) {
+              <li
+                class="group flex items-center gap-2.5 rounded-xl px-2 py-1 transition-colors hover:bg-[var(--bg-subtle)]/60 focus-within:bg-[var(--bg-subtle)]/60"
+              >
+                <button
+                  type="button"
+                  (click)="toggleChecklistItem(note.id, item.id)"
+                  [attr.aria-label]="item.checked ? 'İşareti kaldır' : 'Tamamlandı olarak işaretle'"
+                  [attr.aria-pressed]="item.checked"
+                  class="shrink-0 w-5 h-5 rounded-md border flex items-center justify-center transition-colors cursor-pointer"
+                  [class]="
+                    item.checked
+                      ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'border-[var(--border-strong)] bg-transparent text-transparent hover:border-[var(--accent)]'
+                  "
+                >
+                  <app-icon name="check" [size]="12" [strokeWidth]="2.5" />
+                </button>
+
+                <input
+                  #checklistInput
+                  type="text"
+                  [attr.data-checklist-id]="item.id"
+                  [ngModel]="item.text"
+                  (ngModelChange)="updateChecklistText(note.id, item.id, $event)"
+                  (keydown)="onChecklistKeydown($event, note.id, idx)"
+                  placeholder="Madde yazın..."
+                  autocomplete="off"
+                  [attr.aria-label]="'Kontrol listesi maddesi ' + (idx + 1)"
+                  class="checklist-input flex-1 min-w-0 bg-transparent border-0 p-0 text-sm focus:outline-none"
+                  [class]="item.checked ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-main)]'"
+                />
+
+                <button
+                  type="button"
+                  (click)="removeChecklistItem(note.id, item.id)"
+                  aria-label="Maddeyi sil"
+                  class="shrink-0 w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--bg-surface)] opacity-80 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-all cursor-pointer"
+                >
+                  <app-icon name="x" [size]="13" />
+                </button>
+              </li>
+            }
+          </ul>
+
+          <button
+            type="button"
+            (click)="addChecklistItem(note.id)"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:opacity-85 pt-1 transition-opacity cursor-pointer"
+          >
+            <app-icon name="plus" [size]="14" />
+            <span>Madde ekle</span>
+          </button>
+        </div>
+      }
+    </article>
+
+    <!-- İnce Alt Düzenleyici Araç Çubuğu -->
+    <div class="sticky bottom-4 z-20 mx-auto max-w-lg">
+      @if (datePanelOpen()) {
+        <div
+          class="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3.5 mb-2 shadow-[var(--shadow-dock)] space-y-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-main)]">
+              <app-icon name="calendar-clock" [size]="14" class="text-[var(--accent)]" />
+              <span>Takvime Tarih Bağla</span>
+            </span>
+            <button
+              type="button"
+              (click)="datePanelOpen.set(false)"
+              aria-label="Tarih bağlama panelini kapat"
+              class="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+            >
+              <app-icon name="x" [size]="14" />
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="linked-date-input" class="sr-only">Bağlanacak tarih</label>
+            <input
+              id="linked-date-input"
+              type="date"
+              [ngModel]="note.linkedDate || ''"
+              (ngModelChange)="onLinkedDateChange(note.id, $event)"
+              class="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
+            />
+            <button
+              type="button"
+              (click)="setQuickLinkedDate(note.id, 0)"
+              class="px-2.5 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-main)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            >
+              Bugün
+            </button>
+            <button
+              type="button"
+              (click)="setQuickLinkedDate(note.id, 1)"
+              class="px-2.5 py-1.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-main)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            >
+              Yarın
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            @for (label of linkedLabelOptions; track label) {
+              <button
+                type="button"
+                (click)="onLinkedLabelSelect(note.id, label)"
+                class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer"
+                [class]="
+                  note.linkedLabel === label
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-main)]'
+                "
+              >
+                {{ label }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      <input
+        #galleryInput
+        type="file"
+        accept="image/*"
+        multiple
+        class="hidden"
+        (change)="onFilesSelected($event, note.id)"
+      />
+      <input
+        #cameraInput
+        type="file"
+        accept="image/*"
+        capture="environment"
+        class="hidden"
+        (change)="onFilesSelected($event, note.id)"
+      />
+
+      <div
+        class="rounded-2xl bg-[var(--bg-dock)] backdrop-blur-md border border-[var(--border-subtle)] px-2 py-1.5 shadow-[var(--shadow-dock)] flex items-center justify-around gap-1"
+      >
+        <button
+          type="button"
+          (click)="galleryInput.click()"
+          [disabled]="isCompressing()"
+          class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          <app-icon name="image" [size]="17" />
+          <span>Fotoğraf</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="cameraInput.click()"
+          [disabled]="isCompressing()"
+          class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-subtle)] disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          <app-icon name="camera" [size]="17" />
+          <span>Kamera</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="addChecklistItem(note.id)"
+          class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+        >
+          <app-icon name="list-checks" [size]="17" />
+          <span>Liste</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="toggleDatePanel()"
+          [attr.aria-expanded]="datePanelOpen()"
+          class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+          [class]="
+            note.linkedDate || datePanelOpen()
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'text-[var(--text-main)] hover:bg-[var(--bg-subtle)]'
+          "
+        >
+          <app-icon name="calendar-clock" [size]="17" />
+          <span>Takvim</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Tam Ekran Fotoğraf Önizleme Lightbox -->
+    <dialog
+      #lightboxDialog
+      closedby="any"
+      aria-label="Fotoğraf önizleme"
+      (close)="onLightboxClose()"
+      class="lightbox-dialog"
+    >
+      @if (activeLightboxImage(); as activeImg) {
+        <div class="relative flex flex-col items-center justify-center max-w-[94vw] max-h-[92dvh] gap-3 p-2">
+          <div class="w-full flex items-center justify-between gap-4 text-white/90 text-xs">
+            <span class="px-2.5 py-1 rounded-full bg-white/10">
+              {{ (lightboxIndex() ?? 0) + 1 }} / {{ note.images.length }} · {{ activeImg.width }}×{{ activeImg.height }} ·
+              {{ formatSizeKb(activeImg.sizeBytes) }}
+            </span>
+            <button
+              type="button"
+              autofocus
+              (click)="closeLightbox()"
+              aria-label="Önizlemeyi kapat"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors cursor-pointer"
+            >
+              <app-icon name="x" [size]="18" />
+            </button>
+          </div>
+
+          <div class="relative flex items-center justify-center">
+            @if (note.images.length > 1) {
+              <button
+                type="button"
+                (click)="stepLightbox(-1, note.images.length)"
+                aria-label="Önceki fotoğraf"
+                class="mr-2 sm:mr-4 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors shrink-0 cursor-pointer"
+              >
+                <app-icon name="chevron-left" [size]="18" />
+              </button>
+            }
+
+            <img
+              [src]="activeImg.dataUrl"
+              [alt]="activeImg.caption || 'Büyütülmüş tahta fotoğrafı'"
+              class="max-h-[78dvh] max-w-[78vw] sm:max-w-[82vw] object-contain rounded-2xl border border-white/15 bg-black/40"
+            />
+
+            @if (note.images.length > 1) {
+              <button
+                type="button"
+                (click)="stepLightbox(1, note.images.length)"
+                aria-label="Sonraki fotoğraf"
+                class="ml-2 sm:ml-4 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors shrink-0 cursor-pointer"
+              >
+                <app-icon name="chevron-right" [size]="18" />
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </dialog>
+  </section>
+} @else {
+  <!-- Durum 1: Birleşik Kart Izgarası Görünümü -->
+  <section #gridView class="space-y-5">
+    <header class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="text-2xl sm:text-[28px] font-semibold tracking-tight text-[var(--text-main)]">
+          Notlar
+        </h1>
+        <p class="text-sm text-[var(--text-muted)] mt-0.5">
+          Sabitlenen notlar, klasörler, fotoğraflar ve arşiv
+        </p>
+      </div>
+
+      <button
+        type="button"
+        (click)="createNewNote()"
+        class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition-all duration-200 ease-hyper active:scale-[0.98] shadow-[var(--shadow-soft)] cursor-pointer"
+      >
+        <app-icon name="plus" [size]="15" />
+        <span>Yeni Not</span>
+      </button>
+    </header>
+
+    <!-- Hızlı Arama -->
+    <div class="relative">
+      <label for="notes-search-input" class="sr-only">Notlarda ara</label>
+      <span
+        class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+      >
+        <app-icon name="search" [size]="16" />
+      </span>
+      <input
+        id="notes-search-input"
+        type="search"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+        placeholder="Notlarda ara..."
+        autocomplete="off"
+        class="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 pl-10 pr-10 text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] transition-colors duration-200 ease-hyper focus:border-[var(--accent)] focus:outline-none"
+      />
+      @if (searchQuery().trim()) {
+        <button
+          type="button"
+          (click)="searchQuery.set('')"
+          aria-label="Aramayı temizle"
+          class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-xl p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-main)] cursor-pointer"
+        >
+          <app-icon name="x" [size]="15" />
+        </button>
+      }
+    </div>
+
+    <!-- Yatay Kaydırılabilir Filtre & Klasör Şeridi -->
+    <div
+      class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+      role="tablist"
+      aria-label="Not filtreleri ve klasörler"
+    >
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeFilter() === 'Tümü'"
+        (click)="selectFilter('Tümü')"
+        class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer"
+        [class]="
+          activeFilter() === 'Tümü'
+            ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+            : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-main)] hover:border-[var(--border-strong)]'
+        "
+      >
+        Tümü
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeFilter() === 'Sabitlenenler'"
+        (click)="selectFilter('Sabitlenenler')"
+        class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer"
+        [class]="
+          activeFilter() === 'Sabitlenenler'
+            ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+            : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-main)] hover:border-[var(--border-strong)]'
+        "
+      >
+        <app-icon name="pin" [size]="12" />
+        <span>Sabitlenenler</span>
+      </button>
+
+      @for (folder of notesService.folders(); track folder) {
+        <div
+          class="shrink-0 inline-flex items-center rounded-full border transition-colors whitespace-nowrap"
+          [class]="
+            activeFilter() === folder
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+              : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-main)] hover:border-[var(--border-strong)]'
+          "
+        >
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="activeFilter() === folder"
+            (click)="selectFilter(folder)"
+            class="px-3.5 py-1.5 text-xs font-medium cursor-pointer"
+            [class.pr-1.5]="activeFilter() === folder && folder !== 'Genel'"
+          >
+            {{ folder }}
+          </button>
+          @if (activeFilter() === folder && folder !== 'Genel') {
+            <button
+              type="button"
+              (click)="deleteFolder(folder, $event)"
+              [attr.aria-label]="folder + ' klasörünü kaldır'"
+              title="Klasörü kaldır"
+              class="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-white/20 hover:bg-white/35 transition-colors cursor-pointer"
+            >
+              <app-icon name="x" [size]="11" />
+            </button>
+          }
+        </div>
+      }
+
+      @if (!addingFolder()) {
+        <button
+          type="button"
+          (click)="startAddFolder()"
+          class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-dashed border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--text-muted)] transition-colors whitespace-nowrap cursor-pointer"
+        >
+          <app-icon name="folder-plus" [size]="14" />
+          <span>Klasör</span>
+        </button>
+      } @else {
+        <form
+          (ngSubmit)="submitNewFolder()"
+          class="shrink-0 inline-flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--accent)]"
+        >
+          <label for="new-folder-input" class="sr-only">Yeni klasör adı</label>
+          <input
+            #newFolderInput
+            id="new-folder-input"
+            type="text"
+            [(ngModel)]="newFolderName"
+            name="newFolderName"
+            placeholder="Klasör adı..."
+            (keydown)="onFolderInputKeydown($event)"
+            class="w-28 bg-transparent border-0 p-0 text-xs text-[var(--text-main)] focus:outline-none"
+          />
+          <button
+            type="submit"
+            aria-label="Klasör ekle"
+            class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors cursor-pointer"
+          >
+            <app-icon name="check" [size]="12" />
+          </button>
+          <button
+            type="button"
+            (click)="cancelAddFolder()"
+            aria-label="Klasör eklemeyi iptal et"
+            class="inline-flex items-center justify-center w-6 h-6 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors cursor-pointer"
+          >
+            <app-icon name="x" [size]="12" />
+          </button>
+        </form>
+      }
+
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="activeFilter() === 'Arşiv'"
+        (click)="selectFilter('Arşiv')"
+        class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors whitespace-nowrap cursor-pointer"
+        [class]="
+          activeFilter() === 'Arşiv'
+            ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+            : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:text-[var(--text-main)] hover:border-[var(--border-strong)]'
+        "
+      >
+        <app-icon name="archive" [size]="13" />
+        <span>Arşiv</span>
+        @if (notesService.archivedNotes().length > 0) {
+          <span
+            class="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full text-[10px] font-semibold"
+            [class]="
+              activeFilter() === 'Arşiv'
+                ? 'bg-white/20 text-[var(--accent-fg)]'
+                : 'bg-[var(--bg-subtle)] text-[var(--text-main)]'
+            "
+          >
+            {{ notesService.archivedNotes().length }}
+          </span>
+        }
+      </button>
+    </div>
+
+    <!-- Kart Şablonu -->
+    <ng-template #noteCard let-note>
+      <button
+        type="button"
+        (click)="openNote(note.id)"
+        class="note-card group text-left rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition-all duration-200 ease-hyper hover:border-[var(--border-strong)] hover:-translate-y-0.5 shadow-[var(--shadow-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] cursor-pointer"
+      >
+        <div class="space-y-2 w-full min-w-0">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex min-w-0 items-start gap-2">
+              <span
+                class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
+                [ngClass]="getAccentDotClass(note.accentTag)"
+                aria-hidden="true"
+              ></span>
+              <h3 class="text-[15px] font-semibold leading-snug text-[var(--text-main)] line-clamp-2 break-words">
+                {{ note.title.trim() || 'Başlıksız not' }}
+              </h3>
+            </div>
+            @if (note.pinned) {
+              <span
+                class="mt-0.5 shrink-0 text-[var(--accent)]"
+                title="Sabitlendi"
+                aria-label="Sabitlendi"
+              >
+                <app-icon name="pin" [size]="14" />
+              </span>
+            }
+          </div>
+
+          @if (note.content.trim()) {
+            <p
+              class="text-[13px] leading-relaxed text-[var(--text-muted)] line-clamp-3 whitespace-pre-line break-words"
+            >
+              {{ note.content }}
+            </p>
+          } @else if (note.checklist.length > 0) {
+            <div class="space-y-1">
+              @for (item of note.checklist.slice(0, 2); track item.id) {
+                <div class="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                  <app-icon
+                    [name]="item.checked ? 'check' : 'list-checks'"
+                    [size]="12"
+                    [class]="item.checked ? 'text-[var(--success)]' : ''"
+                  />
+                  <span class="truncate" [class.line-through]="item.checked">
+                    {{ item.text.trim() || 'Madde' }}
+                  </span>
+                </div>
+              }
+            </div>
+          } @else if (note.images.length === 0) {
+            <p class="text-xs italic text-[var(--text-muted)]/70">Boş not</p>
+          }
+
+          @if (note.images.length > 0) {
+            <div class="flex items-center gap-1.5 pt-0.5">
+              @for (img of note.images.slice(0, 3); track img.id) {
+                <img
+                  [src]="img.dataUrl"
+                  [alt]="img.caption || 'Not fotoğrafı'"
+                  loading="lazy"
+                  class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover border border-[var(--border-subtle)] bg-[var(--bg-subtle)] shrink-0"
+                />
+              }
+              @if (note.images.length > 3) {
+                <span
+                  class="inline-flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-muted)] shrink-0"
+                >
+                  +{{ note.images.length - 3 }}
+                </span>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="space-y-2 w-full">
+          <div class="flex flex-wrap items-center gap-1.5">
+            @if (note.linkedDate) {
+              <div
+                class="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-medium"
+              >
+                <app-icon name="calendar-clock" [size]="11" />
+                <span class="truncate">
+                  {{ formatShortDayMonth(note.linkedDate) }}
+                  @if (note.linkedLabel) {
+                    · {{ note.linkedLabel }}
+                  }
+                </span>
+              </div>
+            }
+
+            @if (note.checklist.length > 0) {
+              <div
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-muted)] text-[11px] font-medium"
+              >
+                <app-icon name="list-checks" [size]="11" />
+                <span>{{ completedCount(note) }}/{{ note.checklist.length }} madde</span>
+              </div>
+            }
+          </div>
+
+          <div
+            class="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70 text-[11px] text-[var(--text-muted)]"
+          >
+            <span class="inline-flex items-center gap-1 min-w-0 truncate">
+              <app-icon name="folder" [size]="11" />
+              <span class="truncate">{{ note.folder }}</span>
+            </span>
+            <span class="shrink-0">{{ formatRelativeUpdatedAt(note.updatedAt) }}</span>
+          </div>
+        </div>
+      </button>
+    </ng-template>
+
+    <!-- İçerik Durumları -->
+    @if (filteredNotes().length === 0) {
+      @if (isSearching()) {
+        <div
+          class="flex flex-col items-center justify-center rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center shadow-[var(--shadow-soft)]"
+        >
+          <span class="mb-3 text-[var(--text-muted)]">
+            <app-icon name="search" [size]="24" />
+          </span>
+          <p class="text-sm font-medium text-[var(--text-main)]">
+            Aramanızla eşleşen not bulunamadı
+          </p>
+          <button
+            type="button"
+            (click)="searchQuery.set('')"
+            class="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)] transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+          >
+            Aramayı Temizle
+          </button>
+        </div>
+      } @else if (activeFilter() === 'Arşiv') {
+        <div
+          class="rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-10 text-center flex flex-col items-center gap-3 shadow-[var(--shadow-soft)]"
+        >
+          <div
+            class="w-12 h-12 rounded-2xl bg-[var(--bg-subtle)] text-[var(--text-muted)] flex items-center justify-center"
+          >
+            <app-icon name="archive" [size]="22" />
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm font-semibold text-[var(--text-main)]">Arşivlenmiş not yok</p>
+            <p class="text-xs text-[var(--text-muted)]">
+              Düzenleyicideki arşiv düğmesiyle eski dönem notlarını buraya kaldırabilirsiniz.
+            </p>
+          </div>
+        </div>
+      } @else if (activeFilter() === 'Sabitlenenler') {
+        <div
+          class="rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-10 text-center flex flex-col items-center gap-3 shadow-[var(--shadow-soft)]"
+        >
+          <div
+            class="w-12 h-12 rounded-2xl bg-[var(--bg-subtle)] text-[var(--text-muted)] flex items-center justify-center"
+          >
+            <app-icon name="pin" [size]="22" />
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm font-semibold text-[var(--text-main)]">Sabitlenmiş not yok</p>
+            <p class="text-xs text-[var(--text-muted)]">
+              Ders programı veya sık kullandığınız notları sabitleyerek en üstte tutabilirsiniz.
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="createNewNote()"
+            class="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <app-icon name="plus" [size]="14" />
+            <span>Sabit not oluştur</span>
+          </button>
+        </div>
+      } @else {
+        <div
+          class="rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-10 text-center flex flex-col items-center gap-3 shadow-[var(--shadow-soft)]"
+        >
+          <div
+            class="w-12 h-12 rounded-2xl bg-[var(--bg-subtle)] text-[var(--text-muted)] flex items-center justify-center"
+          >
+            <app-icon name="folder" [size]="22" />
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm font-semibold text-[var(--text-main)]">
+              {{ activeFilter() === 'Tümü' ? 'Henüz not oluşturulmadı' : 'Bu klasörde not yok' }}
+            </p>
+            <p class="text-xs text-[var(--text-muted)]">
+              Tahta fotoğrafı, sınav tarihi veya ders notu ekleyerek başlayın.
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="createNewNote()"
+            class="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <app-icon name="plus" [size]="14" />
+            <span>Yeni not oluştur</span>
+          </button>
+        </div>
+      }
+    } @else if (showSplitAllView() && pinnedNotes().length > 0) {
+      <div class="space-y-6">
+        <!-- Sabitlenenler Bölümü -->
+        <div class="space-y-3">
+          <div
+            class="flex items-center gap-1.5 px-0.5 text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]"
+          >
+            <app-icon name="pin" [size]="13" />
+            <h2>Sabitlenenler</h2>
+          </div>
+
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+            @for (note of pinnedNotes(); track note.id) {
+              <ng-container *ngTemplateOutlet="noteCard; context: { $implicit: note }" />
+            }
+          </div>
+        </div>
+
+        <!-- Diğer Notlar Bölümü -->
+        @if (unpinnedNotes().length > 0) {
+          <div class="space-y-3">
+            <div
+              class="flex items-center gap-1.5 px-0.5 text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              <app-icon name="file-text" [size]="13" />
+              <h2>Diğer Notlar</h2>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+              @for (note of unpinnedNotes(); track note.id) {
+                <ng-container *ngTemplateOutlet="noteCard; context: { $implicit: note }" />
+              }
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+        @for (note of filteredNotes(); track note.id) {
+          <ng-container *ngTemplateOutlet="noteCard; context: { $implicit: note }" />
+        }
+      </div>
+    }
+  </section>
+}

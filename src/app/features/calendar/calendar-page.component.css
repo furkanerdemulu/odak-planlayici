@@ -1,0 +1,16 @@
+.scenic-card {
+  height: 340px;
+  will-change: height, margin-bottom;
+}
+
+@media (min-width: 640px) {
+  .scenic-card {
+    height: 380px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scenic-card {
+    will-change: auto;
+  }
+}

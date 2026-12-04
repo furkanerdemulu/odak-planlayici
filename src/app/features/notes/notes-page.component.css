@@ -1,0 +1,68 @@
+:host {
+  display: block;
+}
+
+.editor-title-input::placeholder,
+.editor-body-textarea::placeholder,
+.checklist-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+.editor-body-textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 9lh;
+  max-block-size: 60dvh;
+  resize: none;
+  overflow-y: auto;
+}
+
+.growable-textarea {
+  width: 100%;
+}
+
+@supports not (field-sizing: content) {
+  .growable-textarea {
+    display: grid;
+  }
+
+  .growable-textarea::after,
+  .growable-textarea > textarea {
+    grid-area: 1 / 1 / 2 / 2;
+    font: inherit;
+    line-height: inherit;
+    padding: 0;
+    border: 0;
+    min-height: 13.5rem;
+  }
+
+  .growable-textarea::after {
+    content: attr(data-replicated-value) ' ';
+    white-space: pre-wrap;
+    word-break: break-word;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .growable-textarea > textarea {
+    overflow: hidden;
+    max-block-size: none;
+  }
+}
+
+.lightbox-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0;
+  background: transparent;
+}
+
+.lightbox-dialog::backdrop {
+  background: rgba(8, 11, 16, 0.86);
+  backdrop-filter: blur(8px);
+}
